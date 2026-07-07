@@ -1,0 +1,206 @@
+# ==============================================================================
+# Nasdaq DCA Assistant
+# Spring Boot 3 + Java 17 + Vue 3 + Vite + Docker
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Operating system files
+# ------------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ------------------------------------------------------------------------------
+# IDE and editor files
+# ------------------------------------------------------------------------------
+.idea/
+.vscode/
+.fleet/
+.project
+.classpath
+.settings/
+.metadata/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+
+# Keep shared editor recommendations only when intentionally added.
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+# ------------------------------------------------------------------------------
+# Java / Maven / Spring Boot
+# ------------------------------------------------------------------------------
+target/
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.log
+*.pid
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# Maven wrapper binaries are normally committed when wrapper is used.
+!.mvn/wrapper/maven-wrapper.jar
+
+# Local Maven repository/cache if placed in project.
+.m2/
+work/.m2/
+
+# Spring Boot generated files and local runtime state.
+application-local.yml
+application-dev-local.yml
+application-prod-local.yml
+bootstrap-local.yml
+*.local.yml
+*.local.yaml
+
+# ------------------------------------------------------------------------------
+# Node / Vue / Vite
+# ------------------------------------------------------------------------------
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+**/.vite/
+.cache/
+**/.cache/
+.parcel-cache/
+.turbo/
+
+# Package manager logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Optional package-manager stores if created inside the project.
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
+.yarn/install-state.gz
+
+# Keep lock files tracked for reproducible builds.
+!package-lock.json
+!yarn.lock
+!pnpm-lock.yaml
+
+# ------------------------------------------------------------------------------
+# Test, coverage, and reports
+# ------------------------------------------------------------------------------
+coverage/
+**/coverage/
+.nyc_output/
+test-results/
+**/test-results/
+playwright-report/
+**/playwright-report/
+junit-results/
+surefire-reports/
+failsafe-reports/
+
+# ------------------------------------------------------------------------------
+# Runtime logs and temporary files
+# ------------------------------------------------------------------------------
+logs/
+**/logs/
+log/
+**/log/
+tmp/
+temp/
+.tmp/
+**/.tmp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# ------------------------------------------------------------------------------
+# Environment variables, secrets, and credentials
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.template
+*.secret
+*.secrets
+secrets/
+credentials/
+private/
+
+# API keys and local deployment overrides.
+alpha-vantage.key
+tiingo.key
+yahoo-cookie.txt
+smtp-password.txt
+docker-compose.override.yml
+docker-compose.local.yml
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+*.jks
+
+# ------------------------------------------------------------------------------
+# Database and local persistence
+# ------------------------------------------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+*.h2.db
+*.mv.db
+*.trace.db
+mysql_data/
+redis_data/
+data/
+storage/
+uploads/
+
+# ------------------------------------------------------------------------------
+# Docker and deployment build artifacts
+# ------------------------------------------------------------------------------
+.docker/
+docker-data/
+docker-volume/
+*.tar
+*.tar.gz
+*.tgz
+
+# ------------------------------------------------------------------------------
+# Codex / local workspace artifacts
+# ------------------------------------------------------------------------------
+.codex/
+.agents/
+outputs/
+work/
+
+# ------------------------------------------------------------------------------
+# Project-specific generated files
+# ------------------------------------------------------------------------------
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.cache/
+backend/logs/
+frontend/logs/

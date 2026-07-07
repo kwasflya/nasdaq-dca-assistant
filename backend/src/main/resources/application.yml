@@ -1,0 +1,44 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: nasdaq-dca-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://192.168.111.40:3306/nasdaq_dca?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:Hopo@123456}
+    driver-class-name: com.mysql.jdbc.Driver
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+app:
+  crypto-secret: ${APP_CRYPTO_SECRET:nasdaq-dca-local-secret}
+  jwt-secret: ${APP_JWT_SECRET:nasdaq-dca-jwt-local-secret-change-me}
+  jwt-expire-hours: ${APP_JWT_EXPIRE_HOURS:168}
+  scheduler:
+    daily-cron: ${APP_DAILY_CRON:0 30 7 * * ?}
+    futures-cron: ${APP_FUTURES_CRON:0 * * * * ?}
+    zone: Asia/Shanghai
+  market:
+    alpha-vantage:
+      enabled: ${APP_ALPHA_VANTAGE_ENABLED:true}
+      api-key: ${APP_ALPHA_VANTAGE_API_KEY:ZEK8MSB3NKXWCF6K}
+      base-url: ${APP_ALPHA_VANTAGE_BASE_URL:https://www.alphavantage.co/query}
+      output-size: ${APP_ALPHA_VANTAGE_OUTPUT_SIZE:compact}
+    yahoo-futures:
+      enabled: ${APP_YAHOO_FUTURES_ENABLED:true}
+      url: ${APP_YAHOO_FUTURES_URL:https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?interval=1d&range=1d}
