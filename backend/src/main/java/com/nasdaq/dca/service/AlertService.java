@@ -8,6 +8,7 @@ import com.nasdaq.dca.mapper.AlertEventMapper;
 import com.nasdaq.dca.mapper.AppUserMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -81,34 +82,59 @@ public class AlertService {
     }
 
     private String buildSubject(DashboardSummary summary) {
-        return "纳指回撤提醒 " + summary.primaryDrawdown().triggerThreshold().movePointRight(2).stripTrailingZeros().toPlainString() + "%";
+        return "纳指定投提醒：已触发 " + thresholdText(summary) + "% 回撤阈值";
     }
 
     private String buildContent(DashboardSummary summary) {
         return """
-                纳指定投增强提醒
-
-                标的：%s
-                基金：%s %s
-                交易日：%s
-                最新收盘价：%s
-                当前回撤：%s%%
-                建议追加金额：%s 元
-                预计多买份额：%s
-                回到前高预计多盈利：%s 元
-
-                风险提示：%s
+                <!doctype html>
+                <html>
+                <body style="margin:0;background:#f5f5f5;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;color:#111;">
+                  <div style="max-width:640px;margin:0 auto;padding:32px 20px;">
+                    <div style="background:#fff;border-radius:24px;padding:32px;border:1px solid #eee;">
+                      <p style="margin:0 0 8px;color:#999;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">NASDAQ DCA ALERT</p>
+                      <h1 style="margin:0 0 16px;font-size:28px;line-height:1.25;">纳指定投提醒</h1>
+                      <p style="margin:0 0 24px;color:#666;font-size:15px;line-height:1.8;">纳指当前回撤已达到您设置的 <strong style="color:#111;">%s%%</strong> 阈值，请结合自身资金计划评估是否增加本次定投金额。</p>
+                      <div style="border-top:1px solid #eee;border-bottom:1px solid #eee;margin:0 0 24px;padding:10px 0;">
+                        %s
+                        %s
+                        %s
+                        %s
+                        %s
+                        %s
+                        %s
+                      </div>
+                      <a href="http://43.131.241.152/" style="display:inline-block;padding:14px 22px;border-radius:14px;background:#111;color:#fff;text-decoration:none;font-size:14px;font-weight:700;">进入系统查看</a>
+                    </div>
+                    <p style="margin:16px 0 0;color:#999;font-size:12px;line-height:1.6;">本提醒仅作为定投参考，不构成投资建议。</p>
+                  </div>
+                </body>
+                </html>
                 """.formatted(
-                summary.symbol(),
-                summary.fundCode(),
-                summary.fundName(),
-                summary.primaryDrawdown().tradeDate(),
-                summary.primaryDrawdown().currentPrice(),
-                summary.primaryDrawdown().drawdownRate().movePointRight(2),
-                summary.projection().addAmount(),
-                summary.projection().extraShares(),
-                summary.projection().extraProfitToPeak(),
-                summary.riskNotice()
+                thresholdText(summary),
+                row("标的", summary.symbol()),
+                row("基金", summary.fundCode() + " " + summary.fundName()),
+                row("交易日", summary.primaryDrawdown().tradeDate().toString()),
+                row("最新收盘价", summary.primaryDrawdown().currentPrice().toPlainString()),
+                row("当前回撤", summary.primaryDrawdown().drawdownRate().abs().movePointRight(2).stripTrailingZeros().toPlainString() + "%"),
+                row("建议追加金额", summary.projection().addAmount().toPlainString() + " 元"),
+                row("预计多买份额", summary.projection().extraShares().toPlainString())
         );
+    }
+
+    private String thresholdText(DashboardSummary summary) {
+        return summary.primaryDrawdown().triggerThreshold()
+                .movePointRight(2)
+                .stripTrailingZeros()
+                .toPlainString();
+    }
+
+    private String row(String label, String value) {
+        return """
+                <div style="display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eee;">
+                  <span style="color:#999;font-size:14px;">%s</span>
+                  <strong style="color:#111;font-size:15px;text-align:right;">%s</strong>
+                </div>
+                """.formatted(HtmlUtils.htmlEscape(label), HtmlUtils.htmlEscape(value));
     }
 }

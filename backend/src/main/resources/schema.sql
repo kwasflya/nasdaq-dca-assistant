@@ -163,3 +163,19 @@ CREATE TABLE IF NOT EXISTS alert_event (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_alert_idempotent (idempotent_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS mail_send_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    mail_type VARCHAR(32) NOT NULL,
+    from_email VARCHAR(128) NOT NULL,
+    to_email VARCHAR(128) NOT NULL,
+    subject VARCHAR(256) NOT NULL,
+    content TEXT NOT NULL,
+    send_status VARCHAR(32) NOT NULL,
+    error_message VARCHAR(1024),
+    sent_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_mail_log_user_created (user_id, created_at),
+    KEY idx_mail_log_status_created (send_status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

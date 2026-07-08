@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/nasdaq_dca?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: app_user
+    password: lzx20000401.
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+app:
+  crypto-secret: local-preview-secret
+  jwt-secret: local-preview-jwt-secret
+  market:
+    alpha-vantage:
+      enabled: true
+      api-key: ${APP_ALPHA_VANTAGE_API_KEY:ZEK8MSB3NKXWCF6K}

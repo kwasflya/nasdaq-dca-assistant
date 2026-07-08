@@ -44,6 +44,9 @@ public class DashboardService {
     public DashboardSummary getSummary(Long userId, String symbol) {
         String actualSymbol = symbol == null || symbol.isBlank() ? DEFAULT_SYMBOL : symbol;
         FundWatchConfig fund = latestFundConfig(userId);
+        if (fund == null) {
+            throw new IllegalArgumentException("请先配置基金");
+        }
         List<MarketDailyPrice> prices = prices(actualSymbol);
         List<AlertRule> rules = rules(userId);
         MarketDailyPrice latestPrice = prices.stream().max(Comparator.comparing(MarketDailyPrice::getTradeDate)).orElseThrow();

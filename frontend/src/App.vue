@@ -1,12 +1,19 @@
 <template>
   <main v-if="!user" class="login-shell">
     <section class="login-panel">
-      <p class="eyebrow">Nasdaq DCA</p>
-      <h1>登录定投助手</h1>
-      <p class="login-hint">默认账号 admin，初始密码 admin123456。登录后请尽快修改。</p>
+      <div class="login-hero">
+        <p class="eyebrow">Nasdaq DCA</p>
+        <h1>纳指定投助手</h1>
+        <p class="login-hint">以账户隔离基金配置、策略和提醒，登录后查看今日定投决策。</p>
+      </div>
+      <div class="login-signal">
+        <div><span>QQQ</span><strong>DCA</strong></div>
+        <div><span>Risk</span><strong>1Y</strong></div>
+        <div><span>Fund</span><strong>NAV</strong></div>
+      </div>
       <form class="form" @submit.prevent="submitLogin">
-        <label>账号<input v-model="loginForm.username" autocomplete="username" /></label>
-        <label>密码<input v-model="loginForm.password" type="password" autocomplete="current-password" /></label>
+        <label>账号<input v-model="loginForm.username" autocomplete="username" placeholder="输入账号" /></label>
+        <label>密码<input v-model="loginForm.password" type="password" autocomplete="current-password" placeholder="输入密码" /></label>
         <button class="primary" type="submit">登录</button>
       </form>
       <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
@@ -22,20 +29,44 @@
       <button class="icon-button" type="button" title="刷新" @click="loadData">↻</button>
     </header>
 
-    <section v-if="errorMessage" class="error-banner">{{ errorMessage }}</section>
+    <section v-if="errorMessage && !configRequired" class="error-banner">{{ errorMessage }}</section>
+    <div v-if="successMessage" class="toast" role="status" aria-live="polite" :aria-label="successMessage">
+      <span class="toast-check" aria-hidden="true"></span>
+    </div>
 
     <section v-if="activeTab === 'dashboard'" class="page">
-      <div v-if="summary" class="status-card">
-        <div>
-          <p class="muted">最新交易日</p>
-          <strong>{{ summary.latestPrice.tradeDate }}</strong>
+      <section v-if="configRequired" class="panel empty-state">
+        <span>基金配置</span>
+        <h2>请先配置基金</h2>
+        <p>新账户需要先保存自己的基金代码、定投金额和策略参数，首页才会计算净值和多买份额。</p>
+        <button class="primary" type="button" @click="activeTab = 'fund'">去配置基金</button>
+      </section>
+
+      <section v-if="summary" class="market-card">
+        <div class="market-head">
+          <div>
+            <span>最新交易日纳指信息</span>
+            <strong>{{ summary.symbol }} · {{ summary.latestPrice.tradeDate }}</strong>
+          </div>
+          <div :class="['change-pill', latestChange >= 0 ? 'up' : 'down']">
+            <b>{{ signedMoney(latestChange, '$') }}</b>
+            <small>{{ signedPercent(latestChangeRate) }}</small>
+          </div>
         </div>
-        <div class="drawdown-value">{{ percent(summary.primaryDrawdown.drawdownRate) }}</div>
-        <div>
-          <p class="muted">触发档位</p>
-          <strong>{{ summary.primaryDrawdown.triggerThreshold ? percent(summary.primaryDrawdown.triggerThreshold) : '未触发' }}</strong>
+        <div class="market-close">
+          <span>最新收盘价</span>
+          <strong>{{ money(summary.latestPrice.closePrice, '$') }}</strong>
+          <small>较上一交易日 {{ previousPrice ? money(previousPrice.closePrice, '$') : '-' }}</small>
         </div>
-      </div>
+        <div class="market-grid">
+          <div><span>开盘价</span><strong>{{ money(summary.latestPrice.openPrice, '$') }}</strong></div>
+          <div><span>最高价</span><strong>{{ money(summary.latestPrice.highPrice, '$') }}</strong></div>
+          <div><span>最低价</span><strong>{{ money(summary.latestPrice.lowPrice, '$') }}</strong></div>
+          <div><span>历史最高价</span><strong>{{ money(summary.primaryDrawdown.peakPrice, '$') }}</strong></div>
+          <div><span>当前回撤</span><strong class="down">{{ percent(summary.primaryDrawdown.drawdownRate) }}</strong></div>
+          <div><span>触发策略</span><strong>{{ summary.primaryDrawdown.triggerThreshold ? percent(summary.primaryDrawdown.triggerThreshold) : '未触发' }}</strong></div>
+        </div>
+      </section>
 
       <section v-if="futures" class="futures-strip" :class="{ failed: futures.fetchStatus === 'FAILED' }">
         <div class="futures-head">
@@ -57,7 +88,7 @@
             <strong>{{ signedMoney(futures.dayChange, '$') }}</strong>
             <small>{{ percent(futures.dayChangeRate) }}</small>
           </div>
-          <div>
+          <div :class="futures.drawdownFromHigh >= 0 ? 'up' : 'down'">
             <span>52周高点回撤</span>
             <strong>{{ percent(futures.drawdownFromHigh) }}</strong>
           </div>
@@ -66,33 +97,35 @@
         <small v-else>{{ futures.shortName || 'Yahoo Finance NQ=F' }}</small>
       </section>
 
-      <div v-if="summary" class="metric-grid">
-        <article class="metric-card">
-          <span>QQQ 收盘</span>
-          <strong>{{ money(summary.latestPrice.closePrice, '$') }}</strong>
-          <small>前高 {{ money(summary.primaryDrawdown.peakPrice, '$') }}</small>
-        </article>
-        <article class="metric-card">
-          <span>基金估算净值</span>
-          <strong>{{ summary.latestNav.estimatedNav.toFixed(4) }}</strong>
-          <small>本地记录/估算</small>
-        </article>
-        <article class="metric-card">
-          <span>建议追加</span>
-          <strong>{{ money(summary.projection.addAmount, '¥') }}</strong>
-          <small>日投 {{ money(summary.projection.dailyAmount, '¥') }}</small>
-        </article>
-        <article class="metric-card">
-          <span>多买份额</span>
-          <strong>{{ summary.projection.extraShares.toFixed(4) }}</strong>
-          <small>回前高多赚 {{ money(summary.projection.extraProfitToPeak, '¥') }}</small>
-        </article>
-      </div>
+      <section v-if="summary" class="decision-card">
+        <div class="panel-title">
+          <h2>基金定投决策</h2>
+          <span>{{ summary.fundName }}</span>
+        </div>
+        <div class="decision-grid">
+          <div><span>最新单位净值</span><strong>{{ summary.latestNav.estimatedNav.toFixed(4) }}</strong><small>{{ summary.latestNav.navDate }}</small></div>
+          <div><span>日定投金额</span><strong>{{ money(summary.projection.dailyAmount, '¥') }}</strong><small>按当前配置</small></div>
+          <div><span>建议追加</span><strong>{{ money(summary.projection.addAmount, '¥') }}</strong><small>策略触发后执行</small></div>
+          <div><span>预计多买份额</span><strong>{{ summary.projection.extraShares.toFixed(4) }}</strong><small>回前高多赚 {{ money(summary.projection.extraProfitToPeak, '¥') }}</small></div>
+          <div>
+            <span>不追加</span>
+            <strong>{{ summary.projection.baseShares.toFixed(4) }}</strong>
+            <small>仅按日定投金额估算</small>
+          </div>
+          <div class="accent">
+            <span>追加后</span>
+            <strong>{{ summary.projection.totalSharesWithAdd.toFixed(4) }}</strong>
+            <small>多 {{ summary.projection.extraShares.toFixed(4) }} 份</small>
+          </div>
+        </div>
+      </section>
 
       <section class="button-row">
-        <button class="primary" type="button" @click="submitDailySync">立即同步 QQQ</button>
-        <button type="button" :disabled="futuresLoading" @click="submitFuturesSync">
-          {{ futuresLoading ? '刷新中...' : '刷新期货' }}
+        <button class="primary" type="button" :disabled="isActionLoading('daily')" @click="submitDailySync">
+          {{ isActionLoading('daily') ? '同步中...' : '立即同步 QQQ' }}
+        </button>
+        <button type="button" :disabled="futuresLoading || isActionLoading('futures')" @click="submitFuturesSync">
+          {{ futuresLoading || isActionLoading('futures') ? '刷新中...' : '刷新期货' }}
         </button>
       </section>
 
@@ -102,19 +135,6 @@
           <span>Alpha Vantage 收盘信号</span>
         </div>
         <div ref="chartEl" class="chart"></div>
-      </section>
-
-      <section v-if="summary" class="compare">
-        <article>
-          <span>不追加</span>
-          <strong>{{ summary.projection.baseShares.toFixed(4) }}</strong>
-          <small>仅按日定投金额估算</small>
-        </article>
-        <article class="accent">
-          <span>追加后</span>
-          <strong>{{ summary.projection.totalSharesWithAdd.toFixed(4) }}</strong>
-          <small>多 {{ summary.projection.extraShares.toFixed(4) }} 份</small>
-        </article>
       </section>
 
       <p v-if="summary" class="notice">{{ summary.riskNotice }}</p>
@@ -132,7 +152,7 @@
           <div :class="futures.dayChange >= 0 ? 'up' : 'down'"><span>今日涨跌</span><strong>{{ signedMoney(futures.dayChange, '$') }} / {{ percent(futures.dayChangeRate) }}</strong></div>
           <div><span>日高/日低</span><strong>{{ money(futures.dayHigh, '$') }} / {{ money(futures.dayLow, '$') }}</strong></div>
           <div><span>52周高/低</span><strong>{{ money(futures.fiftyTwoWeekHigh, '$') }} / {{ money(futures.fiftyTwoWeekLow, '$') }}</strong></div>
-          <div><span>52周高点回撤</span><strong>{{ percent(futures.drawdownFromHigh) }}</strong></div>
+          <div :class="futures.drawdownFromHigh >= 0 ? 'up' : 'down'"><span>52周高点回撤</span><strong>{{ percent(futures.drawdownFromHigh) }}</strong></div>
           <div><span>低点反弹</span><strong>{{ percent(futures.reboundFromLow) }}</strong></div>
         </div>
         <p class="notice">NQ=F 只作为未开盘和盘中方向参考，不直接触发正式加仓邮件。</p>
@@ -152,68 +172,117 @@
           <h2>基金配置</h2>
           <span>{{ summary?.fundName || '本地配置' }}</span>
         </div>
-        <p class="notice">当前净值来自本地记录/估算，不是实时基金平台净值。添加基金用于定投金额和份额测算，不会自动抓取净值。</p>
+        <p class="notice">保存基金后会从天天基金按基金代码拉取最近净值，使用单位净值计算日定投和追加定投份额。</p>
         <form class="form" @submit.prevent="submitFund">
           <label>基金代码<input v-model="fundForm.fundCode" /></label>
           <label>基金名称<input v-model="fundForm.fundName" /></label>
           <label>日定投金额<input v-model.number="fundForm.dailyAmount" type="number" min="1" /></label>
           <label>申购费率<input v-model.number="fundForm.feeRate" type="number" step="0.0001" min="0" /></label>
           <label>确认天数<input v-model.number="fundForm.confirmDays" type="number" min="1" /></label>
-          <button class="primary" type="submit">保存基金</button>
+          <button class="primary" type="submit" :disabled="isActionLoading('fund')">
+            {{ isActionLoading('fund') ? '保存中...' : '保存基金' }}
+          </button>
         </form>
       </section>
     </section>
 
     <section v-if="activeTab === 'strategy'" class="page">
       <section class="panel">
-        <div class="panel-title"><h2>回撤策略</h2><span>收盘后一次</span></div>
-        <div class="rule-list">
-          <form v-for="rule in rules" :key="rule.thresholdRate" class="rule-row" @submit.prevent="submitRule(rule)">
-            <strong>{{ percent(rule.thresholdRate) }}</strong>
-            <input v-model.number="rule.addAmount" type="number" min="0" />
-            <input v-model.number="rule.cooldownDays" type="number" min="1" />
-            <label class="switch"><input v-model="rule.enabled" type="checkbox" />启用</label>
-            <button type="submit">保存</button>
-          </form>
-        </div>
+        <div class="panel-title"><h2>回撤策略</h2><span>自定义触发值</span></div>
+        <form class="form" @submit.prevent="submitStrategy">
+          <label>触发回撤百分比<input v-model.number="strategyForm.thresholdPercent" type="number" min="0.1" step="0.1" /></label>
+          <label>追加金额<input v-model.number="strategyForm.addAmount" type="number" min="0" /></label>
+          <label>冷却天数<input v-model.number="strategyForm.cooldownDays" type="number" min="1" /></label>
+          <label class="switch"><input v-model="strategyForm.enabled" type="checkbox" />启用策略</label>
+          <button class="primary" type="submit" :disabled="isActionLoading('strategy')">
+            {{ isActionLoading('strategy') ? '保存中...' : '保存策略' }}
+          </button>
+        </form>
       </section>
     </section>
 
     <section v-if="activeTab === 'email'" class="page">
       <section class="panel">
-        <div class="panel-title"><h2>邮箱配置</h2><span>授权码不回显</span></div>
+        <div class="panel-title"><h2>邮箱配置</h2><span>接收提醒</span></div>
         <form class="form" @submit.prevent="submitEmail">
-          <label>SMTP Host<input v-model="emailForm.smtpHost" placeholder="smtp.qq.com" /></label>
-          <label>端口<input v-model.number="emailForm.smtpPort" type="number" /></label>
-          <label>账号<input v-model="emailForm.username" /></label>
-          <label>授权码<input v-model="emailForm.password" type="password" /></label>
-          <label>发件人<input v-model="emailForm.sender" /></label>
-          <label class="switch"><input v-model="emailForm.tlsEnabled" type="checkbox" />启用 TLS</label>
+          <label>接收邮箱<input v-model="emailForm.email" type="email" placeholder="your-email@example.com" /></label>
+          <p class="notice">提醒邮件将由系统邮箱统一发送到该地址。</p>
           <div class="button-row">
-            <button class="primary" type="submit">保存邮箱</button>
-            <button type="button" @click="submitTestEmail">发送测试</button>
+            <button class="primary" type="submit" :disabled="isActionLoading('email')">
+              {{ isActionLoading('email') ? '保存中...' : '保存邮箱' }}
+            </button>
+            <button type="button" :disabled="isActionLoading('testEmail')" @click="submitTestEmail">
+              {{ isActionLoading('testEmail') ? '发送中...' : '发送测试' }}
+            </button>
           </div>
         </form>
       </section>
-    </section>
-
-    <section v-if="activeTab === 'history'" class="page">
-      <article v-for="event in alerts" :key="event.id" class="history-item">
-        <div><strong>{{ percent(event.thresholdRate) }} 档提醒</strong><span>{{ event.tradeDate }} · {{ event.symbol }}</span></div>
-        <div><b>{{ money(event.addAmount, '¥') }}</b><small :class="event.mailStatus === 'SENT' ? 'ok' : 'bad'">{{ event.mailStatus }}</small></div>
-        <p v-if="event.errorMessage">{{ event.errorMessage }}</p>
-      </article>
+      <section class="panel">
+        <div class="panel-title"><h2>发送记录</h2><span>{{ mailLogs.length }} 条</span></div>
+        <div class="mail-log-list">
+          <article v-for="log in mailLogs" :key="log.id">
+            <div>
+              <strong>{{ log.subject }}</strong>
+              <span>{{ log.fromEmail }} → {{ log.toEmail }}</span>
+            </div>
+            <div>
+              <b :class="log.sendStatus === 'SENT' ? 'ok' : 'bad'">{{ log.sendStatus === 'SENT' ? '已发送' : '失败' }}</b>
+              <small>{{ log.sentAt ? timeText(log.sentAt) : timeText(log.createdAt) }}</small>
+            </div>
+            <p v-if="log.errorMessage">{{ log.errorMessage }}</p>
+          </article>
+          <p v-if="mailLogs.length === 0" class="notice">暂无邮件发送记录。</p>
+        </div>
+      </section>
     </section>
 
     <section v-if="activeTab === 'mine'" class="page">
       <section class="panel">
-        <div class="panel-title"><h2>我的</h2><span>{{ user.nickname }}</span></div>
+        <div class="panel-title"><h2>我的</h2><span>{{ user.adminFlag ? '管理员账户' : '家庭账户' }}</span></div>
         <div class="profile-list">
-          <p>账号：{{ user.username }}</p>
-          <p>邮箱：{{ user.email }}</p>
-          <p>最近登录：{{ user.lastLoginAt || '首次登录' }}</p>
+          <p><span>账号</span><strong>{{ user.username }}</strong></p>
+          <p><span>昵称</span><strong>{{ user.nickname }}</strong></p>
+          <p><span>邮箱</span><strong>{{ user.email }}</strong></p>
+          <p><span>最近登录</span><strong>{{ user.lastLoginAt || '首次登录' }}</strong></p>
         </div>
-        <button class="primary" type="button" @click="submitLogout">退出登录</button>
+        <div class="profile-actions">
+          <button v-if="user.adminFlag" class="primary" type="button" @click="showCreateUser = !showCreateUser">
+            {{ showCreateUser ? '收起新增账户' : '新增账户' }}
+          </button>
+          <button type="button" @click="submitLogout">退出登录</button>
+        </div>
+      </section>
+      <section v-if="user.adminFlag && showCreateUser" class="panel">
+        <div class="panel-title"><h2>新增账户</h2><span>普通家庭成员</span></div>
+        <form class="form" @submit.prevent="submitCreateUser">
+          <label>账号<input v-model="createUserForm.username" autocomplete="off" /></label>
+          <label>昵称<input v-model="createUserForm.nickname" /></label>
+          <label>邮箱<input v-model="createUserForm.email" type="email" /></label>
+          <label>初始密码<input v-model="createUserForm.password" type="password" autocomplete="new-password" /></label>
+          <div class="button-row">
+            <button class="primary" type="submit" :disabled="isActionLoading('createUser')">
+              {{ isActionLoading('createUser') ? '保存中...' : '保存账户' }}
+            </button>
+            <button type="button" @click="cancelCreateUser">取消</button>
+          </div>
+        </form>
+        <p v-if="createUserMessage" class="notice">{{ createUserMessage }}</p>
+      </section>
+      <section v-if="user.adminFlag" class="panel">
+        <div class="panel-title"><h2>账户列表</h2><span>{{ accounts.length }} 个账户</span></div>
+        <div class="account-list">
+          <article v-for="account in accounts" :key="account.id">
+            <div>
+              <strong>{{ account.nickname }}</strong>
+              <span>{{ account.username }} · {{ account.email }}</span>
+            </div>
+            <div>
+              <b>{{ account.adminFlag ? '管理员' : '普通用户' }}</b>
+              <small>{{ account.enabled ? '已启用' : '已禁用' }}</small>
+            </div>
+            <p>最近登录：{{ account.lastLoginAt || '首次登录' }}</p>
+          </article>
+        </div>
       </section>
     </section>
 
@@ -227,27 +296,32 @@
 
 <script setup lang="ts">
 import * as echarts from 'echarts'
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
-  getAlertHistory,
+  createUser,
+  getCurrentFund,
+  getCurrentAlertRule,
   getFuturesHistory,
   getFuturesRealtime,
+  getMailLogs,
   getPrices,
   getSummary,
+  getUsers,
   login,
   logout,
-  me,
-  saveEmail,
   saveFund,
   saveRule,
   syncDailyNow,
   syncFuturesNow,
   testEmail,
-  type AlertEvent,
+  updateEmail,
   type DashboardSummary,
   type DailyPrice,
+  type FundWatchConfig,
   type FuturesQuote,
-  type LoginResponse
+  type LoginResponse,
+  type MailSendLog,
+  type UserAccount
 } from './api'
 
 const tabs = [
@@ -256,7 +330,6 @@ const tabs = [
   { key: 'fund', label: '基金', icon: '◫' },
   { key: 'strategy', label: '策略', icon: '◎' },
   { key: 'email', label: '邮箱', icon: '✉' },
-  { key: 'history', label: '历史', icon: '≡' },
   { key: 'mine', label: '我的', icon: '●' }
 ] as const
 
@@ -266,51 +339,222 @@ const summary = ref<DashboardSummary | null>(null)
 const prices = ref<DailyPrice[]>([])
 const futures = ref<FuturesQuote | null>(null)
 const futuresHistory = ref<FuturesQuote[]>([])
-const alerts = ref<AlertEvent[]>([])
+const mailLogs = ref<MailSendLog[]>([])
 const errorMessage = ref('')
 const futuresLoading = ref(false)
 const chartEl = ref<HTMLElement | null>(null)
 const futuresChartEl = ref<HTMLElement | null>(null)
 let futuresTimer: number | undefined
+const accounts = ref<UserAccount[]>([])
+const activeAction = ref('')
+const successMessage = ref('')
+let successTimer: number | undefined
 
-const loginForm = ref({ username: 'admin', password: 'admin123456' })
-const fundForm = ref({ userId: 1, fundCode: '161130', fundName: '易方达纳斯达克100ETF联接人民币A', dailyAmount: 50, feeRate: 0.0015, confirmDays: 1, alertEnabled: true })
-const rules = ref([
-  { userId: 1, thresholdRate: 0.05, addAmount: 50, cooldownDays: 7, enabled: true },
-  { userId: 1, thresholdRate: 0.1, addAmount: 100, cooldownDays: 7, enabled: true },
-  { userId: 1, thresholdRate: 0.15, addAmount: 200, cooldownDays: 7, enabled: true },
-  { userId: 1, thresholdRate: 0.2, addAmount: 300, cooldownDays: 7, enabled: true },
-  { userId: 1, thresholdRate: 0.3, addAmount: 500, cooldownDays: 7, enabled: true }
-])
-const emailForm = ref({ userId: 1, smtpHost: '', smtpPort: 587, username: '', password: '', tlsEnabled: true, sender: '' })
+const previousPrice = computed(() => {
+  if (!summary.value || prices.value.length < 2) return null
+  const latestDate = summary.value.latestPrice.tradeDate
+  const latestIndex = prices.value.findIndex((item) => item.tradeDate === latestDate)
+  if (latestIndex > 0) return prices.value[latestIndex - 1]
+  return prices.value[prices.value.length - 2] || null
+})
+
+const latestChange = computed(() => {
+  if (!summary.value || !previousPrice.value) return 0
+  return summary.value.latestPrice.closePrice - previousPrice.value.closePrice
+})
+
+const latestChangeRate = computed(() => {
+  if (!previousPrice.value || previousPrice.value.closePrice === 0) return 0
+  return latestChange.value / previousPrice.value.closePrice
+})
+
+const configRequired = computed(() => errorMessage.value === '请先配置基金')
+
+localStorage.removeItem('nasdaq-dca-token')
+
+function defaultFundForm() {
+  return { userId: 1, fundCode: '161130', fundName: '易方达纳斯达克100ETF联接人民币A', dailyAmount: 50, feeRate: 0.0015, confirmDays: 1, alertEnabled: true }
+}
+
+function defaultStrategyForm() {
+  return { userId: 1, thresholdPercent: 5, addAmount: 50, cooldownDays: 7, enabled: true }
+}
+
+function defaultEmailForm() {
+  return { email: '' }
+}
+
+function defaultCreateUserForm() {
+  return { username: '', nickname: '', email: '', password: '' }
+}
+
+function toFundForm(fund: FundWatchConfig) {
+  return {
+    userId: fund.userId,
+    fundCode: fund.fundCode,
+    fundName: fund.fundName,
+    dailyAmount: Number(fund.dailyAmount),
+    feeRate: Number(fund.feeRate),
+    confirmDays: fund.confirmDays,
+    alertEnabled: fund.alertEnabled
+  }
+}
+
+const loginForm = ref({ username: '', password: '' })
+const fundForm = ref(defaultFundForm())
+const strategyForm = ref(defaultStrategyForm())
+const emailForm = ref(defaultEmailForm())
+const showCreateUser = ref(false)
+const createUserMessage = ref('')
+const createUserForm = ref(defaultCreateUserForm())
 
 async function submitLogin() {
-  errorMessage.value = ''
+  resetUserScopedState()
   try {
     const result = await login(loginForm.value.username, loginForm.value.password)
     if (result.token) localStorage.setItem('nasdaq-dca-token', result.token)
     user.value = result
+    emailForm.value = { email: result.email }
     await loadData()
     startFuturesTimer()
   } catch (error: any) {
+    user.value = null
+    localStorage.removeItem('nasdaq-dca-token')
+    resetUserScopedState()
     errorMessage.value = error.response?.data?.message || '登录失败'
+  }
+}
+
+function resetUserScopedState() {
+  summary.value = null
+  prices.value = []
+  futures.value = null
+  futuresHistory.value = []
+  mailLogs.value = []
+  accounts.value = []
+  errorMessage.value = ''
+  futuresLoading.value = false
+  activeAction.value = ''
+  successMessage.value = ''
+  activeTab.value = 'dashboard'
+  fundForm.value = defaultFundForm()
+  strategyForm.value = defaultStrategyForm()
+  emailForm.value = defaultEmailForm()
+  showCreateUser.value = false
+  createUserMessage.value = ''
+  createUserForm.value = defaultCreateUserForm()
+  if (futuresTimer) {
+    window.clearInterval(futuresTimer)
+    futuresTimer = undefined
+  }
+  if (successTimer) {
+    window.clearTimeout(successTimer)
+    successTimer = undefined
   }
 }
 
 async function loadData() {
   errorMessage.value = ''
+  strategyForm.value = defaultStrategyForm()
+  if (user.value) {
+    emailForm.value = { email: user.value.email }
+  }
   try {
     summary.value = await getSummary()
     prices.value = await getPrices(summary.value.symbol)
-    futures.value = await getFuturesRealtime()
-    futuresHistory.value = await getFuturesHistory()
-    alerts.value = await getAlertHistory()
   } catch (error: any) {
+    summary.value = null
+    prices.value = []
     errorMessage.value = error.response?.data?.message || '数据加载失败，请先同步真实行情'
   }
+  try {
+    const currentFund = await getCurrentFund()
+    if (currentFund) {
+      fundForm.value = toFundForm(currentFund)
+    }
+  } catch (error: any) {
+    if (!errorMessage.value) {
+      errorMessage.value = error.response?.data?.message || '基金配置加载失败'
+    }
+  }
+  try {
+    const currentRule = await getCurrentAlertRule()
+    if (currentRule) {
+      strategyForm.value = {
+        userId: currentRule.userId,
+        thresholdPercent: Number((currentRule.thresholdRate * 100).toFixed(2)),
+        addAmount: currentRule.addAmount,
+        cooldownDays: currentRule.cooldownDays,
+        enabled: currentRule.enabled
+      }
+    }
+  } catch (error: any) {
+    if (!errorMessage.value) {
+      errorMessage.value = error.response?.data?.message || '策略加载失败'
+    }
+  }
+  try {
+    futures.value = await getFuturesRealtime()
+    futuresHistory.value = await getFuturesHistory()
+  } catch (error: any) {
+    if (!errorMessage.value) {
+      errorMessage.value = error.response?.data?.message || '期货行情刷新失败'
+    }
+  }
+  if (user.value?.adminFlag) {
+    await loadUsers()
+  }
+  await loadMailLogs()
   await nextTick()
   renderChart()
   renderFuturesChart()
+}
+
+function isActionLoading(action: string) {
+  return activeAction.value === action
+}
+
+function showSuccess(message: string) {
+  successMessage.value = message
+  if (successTimer) window.clearTimeout(successTimer)
+  successTimer = window.setTimeout(() => {
+    successMessage.value = ''
+    successTimer = undefined
+  }, 1800)
+}
+
+async function withAction(action: string, success: string, task: () => Promise<void>) {
+  if (activeAction.value) return
+  activeAction.value = action
+  errorMessage.value = ''
+  try {
+    await task()
+    showSuccess(success)
+  } catch (error: any) {
+    errorMessage.value = error.response?.data?.message || '操作失败'
+  } finally {
+    activeAction.value = ''
+  }
+}
+
+async function loadUsers() {
+  try {
+    accounts.value = await getUsers()
+  } catch (error: any) {
+    if (!errorMessage.value) {
+      errorMessage.value = error.response?.data?.message || '账户列表加载失败'
+    }
+  }
+}
+
+async function loadMailLogs() {
+  try {
+    mailLogs.value = await getMailLogs()
+  } catch (error: any) {
+    if (!errorMessage.value) {
+      errorMessage.value = error.response?.data?.message || '邮件记录加载失败'
+    }
+  }
 }
 
 async function loadFuturesOnly() {
@@ -329,13 +573,13 @@ function renderChart() {
   echarts.dispose(chartEl.value)
   const chart = echarts.init(chartEl.value)
   chart.setOption({
-    grid: { left: 34, right: 14, top: 20, bottom: 32 },
+    grid: { left: 4, right: 4, top: 12, bottom: 8, containLabel: false },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: prices.value.map((item) => item.tradeDate), axisTick: { show: false } },
-    yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#edf0f5' } } },
+    xAxis: { type: 'category', data: prices.value.map((item) => item.tradeDate), show: false },
+    yAxis: { type: 'value', scale: true, show: false },
     series: [
-      { name: '收盘价', type: 'line', smooth: true, symbolSize: 6, lineStyle: { color: '#007aff', width: 3 }, areaStyle: { color: 'rgba(0,122,255,0.08)' }, data: prices.value.map((item) => item.closePrice) },
-      { name: '前高', type: 'line', symbol: 'none', lineStyle: { color: '#8e8e93', type: 'dashed' }, data: prices.value.map(() => summary.value?.primaryDrawdown.peakPrice) }
+      { name: '收盘价', type: 'line', smooth: true, symbol: 'none', lineStyle: { color: '#111111', width: 1.5 }, data: prices.value.map((item) => item.closePrice) },
+      { name: '前高', type: 'line', symbol: 'none', lineStyle: { color: '#999999', width: 1, type: 'dashed' }, data: prices.value.map(() => summary.value?.primaryDrawdown.peakPrice) }
     ]
   })
 }
@@ -346,22 +590,25 @@ function renderFuturesChart() {
   const chart = echarts.init(futuresChartEl.value)
   const rows = [...futuresHistory.value].reverse()
   chart.setOption({
-    grid: { left: 42, right: 12, top: 20, bottom: 34 },
+    grid: { left: 4, right: 4, top: 12, bottom: 8, containLabel: false },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: rows.map((item) => timeText(item.createdAt)), axisLabel: { hideOverlap: true } },
-    yAxis: { type: 'value', scale: true },
-    series: [{ type: 'line', smooth: true, lineStyle: { color: '#34c759', width: 3 }, data: rows.map((item) => item.regularMarketPrice) }]
+    xAxis: { type: 'category', data: rows.map((item) => timeText(item.createdAt)), show: false },
+    yAxis: { type: 'value', scale: true, show: false },
+    series: [{ type: 'line', smooth: true, symbol: 'none', lineStyle: { color: '#111111', width: 1.5 }, data: rows.map((item) => item.regularMarketPrice) }]
   })
 }
 
 async function submitDailySync() {
-  await syncDailyNow()
-  await loadData()
+  await withAction('daily', 'QQQ 已同步', async () => {
+    await syncDailyNow()
+    await loadData()
+  })
 }
 
 async function submitFuturesSync() {
-  if (futuresLoading.value) return
+  if (futuresLoading.value || activeAction.value) return
   futuresLoading.value = true
+  activeAction.value = 'futures'
   errorMessage.value = ''
   try {
     const latest = await syncFuturesNow()
@@ -372,18 +619,72 @@ async function submitFuturesSync() {
     }
     await nextTick()
     renderFuturesChart()
+    if (latest.fetchStatus !== 'FAILED') {
+      showSuccess('期货已刷新')
+    }
   } catch (error: any) {
     errorMessage.value = error.response?.data?.message || '期货行情刷新失败'
   } finally {
     futuresLoading.value = false
+    activeAction.value = ''
   }
 }
 
-async function submitFund() { await saveFund(fundForm.value); await loadData() }
-async function submitRule(rule: Record<string, unknown>) { await saveRule(rule); await loadData() }
-async function submitEmail() { await saveEmail(emailForm.value) }
-async function submitTestEmail() { await testEmail() }
-async function submitLogout() { await logout(); user.value = null; if (futuresTimer) window.clearInterval(futuresTimer) }
+async function submitFund() {
+  await withAction('fund', '基金已保存', async () => {
+    await saveFund(fundForm.value)
+    await loadData()
+  })
+}
+async function submitStrategy() {
+  await withAction('strategy', '策略已保存', async () => {
+    await saveRule({
+      userId: strategyForm.value.userId,
+      thresholdRate: Number((strategyForm.value.thresholdPercent / 100).toFixed(6)),
+      addAmount: strategyForm.value.addAmount,
+      cooldownDays: strategyForm.value.cooldownDays,
+      enabled: strategyForm.value.enabled
+    })
+    await loadData()
+  })
+}
+async function submitEmail() {
+  await withAction('email', '邮箱已保存', async () => {
+    const updated = await updateEmail(emailForm.value.email)
+    user.value = {
+      ...updated,
+      token: user.value?.token || updated.token
+    }
+    emailForm.value = { email: updated.email }
+  })
+}
+async function submitTestEmail() {
+  await withAction('testEmail', '测试邮件已发送', async () => {
+    await testEmail()
+    await loadMailLogs()
+  })
+}
+async function submitLogout() {
+  await logout()
+  localStorage.removeItem('nasdaq-dca-token')
+  user.value = null
+  resetUserScopedState()
+}
+async function submitCreateUser() {
+  createUserMessage.value = ''
+  await withAction('createUser', '账户已创建', async () => {
+    await createUser(createUserForm.value)
+    createUserForm.value = defaultCreateUserForm()
+    createUserMessage.value = '账户已创建'
+    await loadUsers()
+  })
+}
+
+function cancelCreateUser() {
+  showCreateUser.value = false
+  createUserMessage.value = ''
+  createUserForm.value = defaultCreateUserForm()
+}
 
 function startFuturesTimer() {
   if (futuresTimer) window.clearInterval(futuresTimer)
@@ -391,6 +692,11 @@ function startFuturesTimer() {
 }
 
 function percent(value: number | null | undefined) { return `${(((value || 0) * 100)).toFixed(2)}%` }
+function signedPercent(value: number | null | undefined) {
+  const numberValue = Number(value || 0)
+  const sign = numberValue > 0 ? '+' : ''
+  return `${sign}${(numberValue * 100).toFixed(2)}%`
+}
 function money(value: number | null | undefined, prefix: string) { return `${prefix}${Number(value || 0).toFixed(2)}` }
 function signedMoney(value: number | null | undefined, prefix: string) {
   const numberValue = Number(value || 0)
@@ -405,17 +711,6 @@ watch(activeTab, async () => {
   if (activeTab.value === 'futures') renderFuturesChart()
 })
 
-onMounted(async () => {
-  const token = localStorage.getItem('nasdaq-dca-token')
-  if (!token) return
-  try {
-    user.value = await me()
-    await loadData()
-    startFuturesTimer()
-  } catch {
-    localStorage.removeItem('nasdaq-dca-token')
-  }
-})
 </script>
 
 <style scoped>
@@ -426,9 +721,9 @@ onMounted(async () => {
 :global(body) {
   margin: 0;
   min-width: 320px;
-  background: #f5f5f7;
-  color: #1d1d1f;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #ffffff;
+  color: #111111;
+  font-family: "Inter", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
 }
 
 button,
@@ -439,31 +734,60 @@ input {
 .login-shell,
 .shell {
   min-height: 100vh;
-  background: #f5f5f7;
+  background: #ffffff;
 }
 
 .login-shell {
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  position: relative;
+  overflow: hidden;
+  padding: 24px;
+}
+
+.login-shell::before,
+.login-shell::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.login-shell::before {
+  top: 18%;
+  right: 24px;
+  left: 0;
+  height: 1px;
+  background: #eeeeee;
+}
+
+.login-shell::after {
+  right: 0;
+  bottom: 18%;
+  left: 24px;
+  height: 1px;
+  background: #eeeeee;
 }
 
 .login-panel,
 .panel,
 .status-card,
+.market-card,
+.decision-card,
 .metric-card,
-.compare article,
-.history-item,
 .futures-strip {
-  border: 1px solid #e6e8ee;
-  border-radius: 8px;
+  border: 1px solid #f3f3f3;
+  border-radius: 20px;
   background: #ffffff;
-  box-shadow: 0 6px 18px rgba(29, 29, 31, 0.04);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04);
 }
 
 .login-panel {
   width: min(100%, 390px);
-  padding: 24px;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 24px;
+  padding: 28px;
 }
 
 .login-panel h1,
@@ -474,15 +798,17 @@ input {
 }
 
 .login-panel h1 {
-  font-size: 26px;
+  color: #111111;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.08;
 }
 
 .login-hint,
 .notice,
 .muted,
 small,
-.panel-title span,
-.history-item span {
+.panel-title span {
   color: #6e6e73;
 }
 
@@ -491,10 +817,48 @@ small,
   line-height: 1.55;
 }
 
+.login-hero {
+  display: grid;
+  gap: 10px;
+}
+
+.login-hero .eyebrow {
+  margin-bottom: 0;
+}
+
+.login-signal {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #eeeeee;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.login-signal div {
+  display: grid;
+  gap: 6px;
+  padding: 16px 0;
+}
+
+.login-signal div + div {
+  border-left: 1px solid #eeeeee;
+  padding-left: 16px;
+}
+
+.login-signal span {
+  color: #999999;
+  font-size: 12px;
+}
+
+.login-signal strong {
+  color: #111111;
+  font-size: 18px;
+  font-weight: 600;
+}
+
 .shell {
   max-width: 860px;
   margin: 0 auto;
-  padding: 18px 14px 86px;
+  padding: 20px 24px 104px;
 }
 
 .topbar {
@@ -502,34 +866,37 @@ small,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 22px;
 }
 
 .topbar h1 {
-  font-size: 24px;
+  color: #111111;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
 }
 
 .eyebrow {
   margin: 0 0 4px;
-  color: #007aff;
+  color: #999999;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .icon-button {
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  border: 1px solid #d7dbe4;
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  border: 1px solid #f3f3f3;
   background: #ffffff;
-  color: #007aff;
-  font-size: 20px;
+  color: #111111;
+  font-size: 18px;
 }
 
 .page {
   display: grid;
-  gap: 12px;
+  gap: 24px;
 }
 
 .status-card {
@@ -540,59 +907,185 @@ small,
   padding: 16px;
 }
 
+.market-card,
+.decision-card {
+  display: grid;
+  gap: 24px;
+  padding: 24px;
+}
+
+.market-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+
+.market-head > div:first-child,
+.market-close,
+.decision-grid > div {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.market-head span,
+.market-close span,
+.market-grid span,
+.decision-grid span {
+  color: #999999;
+  font-size: 14px;
+}
+
+.market-head strong {
+  color: #111111;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.change-pill {
+  min-width: 96px;
+  border: 1px solid currentColor;
+  border-radius: 16px;
+  padding: 8px 12px;
+  text-align: right;
+}
+
+.change-pill b {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.change-pill b,
+.change-pill small {
+  display: block;
+}
+
+.market-close {
+  border-top: 1px solid #eeeeee;
+  border-bottom: 1px solid #eeeeee;
+  padding: 24px 0;
+}
+
+.market-close strong {
+  color: #111111;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.market-grid,
+.decision-grid {
+  display: grid;
+  gap: 0;
+}
+
+.market-grid::before {
+  content: "今日行情";
+  color: #111111;
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.market-grid > div,
+.futures-grid > div,
+.decision-grid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  border-bottom: 1px solid #eeeeee;
+  padding: 16px 0;
+}
+
+.market-grid > div:last-child,
+.futures-grid > div:last-child,
+.decision-grid > div:last-child {
+  border-bottom: 0;
+}
+
+.market-grid small,
+.decision-grid small {
+  grid-column: 1 / -1;
+  justify-self: end;
+  text-align: right;
+  margin-top: -6px;
+}
+
+.market-grid strong,
+.decision-grid strong {
+  color: #111111;
+  font-size: 22px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .drawdown-value {
-  color: #ff3b30;
+  color: #d93a3a;
   font-size: 30px;
   font-weight: 800;
 }
 
 .metric-grid,
-.futures-detail,
-.compare {
+.futures-detail {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 16px;
 }
 
 .metric-card,
-.compare article,
 .panel,
-.history-item,
 .futures-strip {
-  padding: 14px;
+  padding: 24px;
 }
 
 .metric-card,
-.compare article,
-.futures-detail div,
-.profile-list p {
+.futures-detail div {
   display: grid;
-  gap: 5px;
+  gap: 8px;
 }
 
 .metric-card span,
-.compare span,
 .futures-detail span,
 .futures-strip span {
-  color: #6e6e73;
-  font-size: 12px;
+  color: #999999;
+  font-size: 14px;
 }
 
 .metric-card strong,
-.compare strong,
 .futures-detail strong,
 .futures-strip strong {
-  font-size: 20px;
-  word-break: break-word;
+  color: #111111;
+  font-size: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.futures-detail .up strong,
+.futures-detail .up small,
+.futures-grid .up strong,
+.futures-grid .up small {
+  color: #d93a3a;
+}
+
+.futures-detail .down strong,
+.futures-detail .down small,
+.futures-grid .down strong,
+.futures-grid .down small {
+  color: #00a15c;
 }
 
 .futures-strip {
   display: grid;
-  gap: 12px;
+  gap: 28px;
 }
 
 .futures-strip.failed {
-  border-color: rgba(255, 59, 48, 0.28);
+  border-color: rgba(217, 58, 58, 0.28);
 }
 
 .futures-head {
@@ -610,21 +1103,13 @@ small,
 }
 
 .futures-head strong {
-  font-size: 24px;
+  font-size: 40px;
+  font-weight: 700;
 }
 
 .futures-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.futures-grid > div {
-  min-height: 74px;
-  border: 1px solid #edf0f5;
-  border-radius: 8px;
-  background: #fbfcff;
-  padding: 10px;
+  gap: 0;
 }
 
 .futures-grid small {
@@ -634,7 +1119,6 @@ small,
 
 .panel-title,
 .button-row,
-.history-item,
 .rule-row {
   display: flex;
   align-items: center;
@@ -643,30 +1127,50 @@ small,
 }
 
 .panel-title {
-  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
 .panel-title h2 {
-  font-size: 18px;
+  color: #111111;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.panel-title span {
+  justify-self: end;
+  text-align: right;
+  line-height: 1.45;
 }
 
 .chart {
   width: 100%;
-  height: 260px;
+  height: 280px;
 }
 
 .button-row {
   justify-content: flex-start;
   flex-wrap: wrap;
+  gap: 12px;
 }
 
 button {
-  min-height: 40px;
-  border: 1px solid #d7dbe4;
-  border-radius: 8px;
+  min-height: 52px;
+  border: 1px solid #111111;
+  border-radius: 16px;
   background: #ffffff;
-  color: #1d1d1f;
-  padding: 0 14px;
+  color: #111111;
+  padding: 0 20px;
+  transition: opacity 250ms ease-out, transform 250ms ease-out;
+}
+
+button:hover {
+  opacity: 0.82;
 }
 
 button:disabled {
@@ -675,33 +1179,34 @@ button:disabled {
 }
 
 button.primary {
-  border-color: #007aff;
-  background: #007aff;
+  border-color: #111111;
+  background: #111111;
   color: #ffffff;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .form {
   display: grid;
-  gap: 12px;
+  gap: 18px;
 }
 
 .form label,
 .switch {
   display: grid;
-  gap: 6px;
-  color: #3a3a3c;
-  font-size: 13px;
+  gap: 8px;
+  color: #666666;
+  font-size: 14px;
 }
 
 .form input,
 .rule-row input {
   min-width: 0;
-  height: 40px;
-  border: 1px solid #d7dbe4;
-  border-radius: 8px;
+  height: 52px;
+  border: 1px solid #eeeeee;
+  border-radius: 16px;
   background: #ffffff;
-  padding: 0 10px;
+  color: #111111;
+  padding: 0 16px;
 }
 
 .switch {
@@ -721,7 +1226,7 @@ button.primary {
 }
 
 .rule-row {
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid #eeeeee;
   padding-bottom: 10px;
 }
 
@@ -729,18 +1234,18 @@ button.primary {
   width: 86px;
 }
 
-.compare .accent,
-.up {
-  color: #34c759;
+.decision-grid .accent {
+  color: #00a15c;
+}
+
+.up,
+.bad {
+  color: #d93a3a;
 }
 
 .down,
-.bad {
-  color: #ff3b30;
-}
-
 .ok {
-  color: #34c759;
+  color: #00a15c;
 }
 
 .notice,
@@ -752,23 +1257,190 @@ button.primary {
 
 .error-text,
 .error-banner {
-  color: #ff3b30;
+  color: #d93a3a;
 }
 
 .error-banner {
-  margin-bottom: 12px;
-  border: 1px solid rgba(255, 59, 48, 0.2);
-  border-radius: 8px;
-  background: #fff4f4;
-  padding: 10px 12px;
+  margin-bottom: 24px;
+  border: 1px solid rgba(217, 58, 58, 0.2);
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 16px;
 }
 
-.history-item {
-  align-items: flex-start;
+.toast {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 17, 17, 0.58);
+  animation: toastIn 250ms ease-out forwards;
+  pointer-events: none;
 }
 
-.history-item p,
+.toast::before {
+  position: absolute;
+  width: min(68vw, 300px);
+  aspect-ratio: 1.18;
+  content: "";
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 34px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.12);
+}
+
+.toast-check {
+  position: relative;
+  z-index: 1;
+  width: 116px;
+  height: 116px;
+  border: 7px solid #8f8f8f;
+  border-radius: 50%;
+}
+
+.toast-check::after {
+  position: absolute;
+  top: 28px;
+  left: 38px;
+  width: 25px;
+  height: 43px;
+  content: "";
+  border-right: 7px solid #8f8f8f;
+  border-bottom: 7px solid #8f8f8f;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.profile-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid #eeeeee;
+}
+
 .profile-list p {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.profile-list span {
+  color: #999999;
+  font-size: 14px;
+}
+
+.profile-list strong {
+  color: #111111;
+  font-family: Inter, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.profile-actions button {
+  min-width: 112px;
+}
+
+.empty-state {
+  display: grid;
+  gap: 12px;
+}
+
+.empty-state span,
+.account-list span,
+.account-list small,
+.account-list p,
+.mail-log-list span,
+.mail-log-list small,
+.mail-log-list p {
+  color: #999999;
+  font-size: 14px;
+}
+
+.empty-state h2,
+.empty-state p {
+  margin: 0;
+}
+
+.empty-state h2 {
+  color: #111111;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.empty-state p {
+  color: #666666;
+  line-height: 1.7;
+}
+
+.empty-state button {
+  justify-self: start;
+  margin-top: 8px;
+}
+
+.account-list,
+.mail-log-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid #eeeeee;
+}
+
+.account-list article,
+.mail-log-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  border-bottom: 1px solid #eeeeee;
+  padding: 16px 0;
+}
+
+.account-list article > div,
+.mail-log-list article > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account-list article > div:last-of-type,
+.mail-log-list article > div:last-of-type {
+  justify-items: end;
+  text-align: right;
+}
+
+.account-list strong,
+.account-list b,
+.mail-log-list strong,
+.mail-log-list b {
+  color: #111111;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.account-list p,
+.mail-log-list p {
+  grid-column: 1 / -1;
   margin: 0;
 }
 
@@ -779,10 +1451,9 @@ button.primary {
   left: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-top: 1px solid #dfe3eb;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(16px);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-top: 1px solid #eeeeee;
+  background: #ffffff;
 }
 
 .tabs button {
@@ -790,11 +1461,11 @@ button.primary {
   place-items: center;
   gap: 2px;
   min-width: 0;
-  min-height: 58px;
+  min-height: 64px;
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #6e6e73;
+  color: #999999;
   padding: 5px 2px;
   font-size: 11px;
 }
@@ -805,22 +1476,20 @@ button.primary {
 }
 
 .tabs button.active {
-  color: #007aff;
-  font-weight: 700;
+  color: #111111;
+  font-weight: 600;
 }
 
 @media (max-width: 420px) {
   .shell {
-    padding-right: 10px;
-    padding-left: 10px;
+    padding-right: 16px;
+    padding-left: 16px;
   }
 
   .status-card,
   .futures-strip,
-  .futures-grid,
   .metric-grid,
-  .futures-detail,
-  .compare {
+  .futures-detail {
     grid-template-columns: 1fr;
   }
 
@@ -844,6 +1513,122 @@ button.primary {
 
   .chart {
     height: 238px;
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    align-items: flex-start;
+    margin-bottom: 18px;
+  }
+
+  .topbar h1 {
+    font-size: 28px;
+  }
+
+  .icon-button {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+
+  .decision-card,
+  .market-card,
+  .panel,
+  .futures-strip {
+    padding: 20px;
+  }
+
+  .market-head {
+    gap: 12px;
+  }
+
+  .market-head strong {
+    font-size: 22px;
+  }
+
+  .change-pill {
+    min-width: 86px;
+    padding: 7px 10px;
+  }
+
+  .change-pill b {
+    font-size: 16px;
+  }
+
+  .change-pill small {
+    font-size: 13px;
+  }
+
+  .panel-title {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-title span {
+    justify-self: start;
+    text-align: left;
+  }
+
+  .market-grid strong,
+  .decision-grid strong {
+    font-size: 20px;
+  }
+
+  .market-close strong {
+    font-size: 42px;
+  }
+
+  .futures-head strong {
+    font-size: 34px;
+  }
+}
+
+@media (max-width: 360px) {
+  .shell {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .topbar h1 {
+    font-size: 26px;
+  }
+
+  .market-card,
+  .decision-card,
+  .panel,
+  .futures-strip {
+    padding: 18px;
+  }
+
+  .market-head strong {
+    font-size: 20px;
+  }
+
+  .change-pill {
+    min-width: 78px;
+  }
+
+  .market-close strong {
+    font-size: 38px;
+  }
+
+  .market-grid > div,
+  .futures-grid > div,
+  .decision-grid > div {
+    gap: 10px;
+    padding: 14px 0;
+  }
+
+  .market-grid span,
+  .decision-grid span,
+  .market-grid small,
+  .decision-grid small {
+    font-size: 12px;
+  }
+
+  .market-grid strong,
+  .decision-grid strong {
+    font-size: 18px;
   }
 }
 </style>

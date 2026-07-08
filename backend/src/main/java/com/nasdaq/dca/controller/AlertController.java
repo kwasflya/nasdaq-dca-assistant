@@ -4,6 +4,7 @@ import com.nasdaq.dca.auth.CurrentUserContext;
 import com.nasdaq.dca.common.ApiResponse;
 import com.nasdaq.dca.entity.AlertEvent;
 import com.nasdaq.dca.service.AlertService;
+import com.nasdaq.dca.service.FundNavSyncService;
 import com.nasdaq.dca.service.MarketSyncService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,10 +20,13 @@ public class AlertController {
 
     private final AlertService alertService;
     private final MarketSyncService marketSyncService;
+    private final FundNavSyncService fundNavSyncService;
 
-    public AlertController(AlertService alertService, MarketSyncService marketSyncService) {
+    public AlertController(AlertService alertService, MarketSyncService marketSyncService,
+                           FundNavSyncService fundNavSyncService) {
         this.alertService = alertService;
         this.marketSyncService = marketSyncService;
+        this.fundNavSyncService = fundNavSyncService;
     }
 
     @GetMapping("/alerts/history")
@@ -33,6 +37,7 @@ public class AlertController {
     @PostMapping("/jobs/sync-now")
     public ApiResponse<Integer> syncNow() {
         marketSyncService.syncDailyPrices("QQQ");
+        fundNavSyncService.syncConfiguredFunds();
         return ApiResponse.ok(alertService.evaluateAndSendAll());
     }
 }

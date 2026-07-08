@@ -2,22 +2,14 @@ server:
   port: 8080
 
 spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
   application:
     name: nasdaq-dca-backend
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://192.168.111.40:3306/nasdaq_dca?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
-    username: ${SPRING_DATASOURCE_USERNAME:root}
-    password: ${SPRING_DATASOURCE_PASSWORD:Hopo@123456}
-    driver-class-name: com.mysql.jdbc.Driver
   sql:
     init:
       mode: always
       encoding: UTF-8
-  data:
-    redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
@@ -42,3 +34,17 @@ app:
     yahoo-futures:
       enabled: ${APP_YAHOO_FUTURES_ENABLED:true}
       url: ${APP_YAHOO_FUTURES_URL:https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?interval=1d&range=1d}
+  fund:
+    eastmoney:
+      history-url: ${APP_EASTMONEY_FUND_HISTORY_URL:http://api.fund.eastmoney.com/f10/lsjz}
+      page-size: ${APP_EASTMONEY_FUND_PAGE_SIZE:20}
+  mail:
+    host: ${APP_MAIL_HOST:smtp.163.com}
+    port: ${APP_MAIL_PORT:465}
+    username: ${APP_MAIL_USERNAME:kwasfly@163.com}
+    sender: ${APP_MAIL_SENDER:kwasfly@163.com}
+    password: ${APP_MAIL_PASSWORD:XDfLdh3WQWdQahht}
+    ssl-enabled: ${APP_MAIL_SSL_ENABLED:true}
+    starttls-enabled: ${APP_MAIL_STARTTLS_ENABLED:false}
+    ssl-trust: ${APP_MAIL_SSL_TRUST:smtp.163.com}
+    ssl-protocols: ${APP_MAIL_SSL_PROTOCOLS:TLSv1.2 TLSv1.3}

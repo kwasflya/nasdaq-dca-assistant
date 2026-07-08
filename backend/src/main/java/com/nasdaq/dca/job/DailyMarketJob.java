@@ -1,6 +1,7 @@
 package com.nasdaq.dca.job;
 
 import com.nasdaq.dca.service.AlertService;
+import com.nasdaq.dca.service.FundNavSyncService;
 import com.nasdaq.dca.service.FuturesQuoteService;
 import com.nasdaq.dca.service.MarketSyncService;
 import org.slf4j.Logger;
@@ -16,19 +17,23 @@ public class DailyMarketJob {
     private final AlertService alertService;
     private final MarketSyncService marketSyncService;
     private final FuturesQuoteService futuresQuoteService;
+    private final FundNavSyncService fundNavSyncService;
 
     public DailyMarketJob(AlertService alertService, MarketSyncService marketSyncService,
-                          FuturesQuoteService futuresQuoteService) {
+                          FuturesQuoteService futuresQuoteService, FundNavSyncService fundNavSyncService) {
         this.alertService = alertService;
         this.marketSyncService = marketSyncService;
         this.futuresQuoteService = futuresQuoteService;
+        this.fundNavSyncService = fundNavSyncService;
     }
 
     @Scheduled(cron = "${app.scheduler.daily-cron}", zone = "${app.scheduler.zone}")
     public void runDailyAlert() {
         int priceCount = marketSyncService.syncDailyPrices("QQQ");
+        int fundCount = fundNavSyncService.syncConfiguredFunds();
         int count = alertService.evaluateAndSendAll();
-        LOGGER.info("daily nasdaq drawdown alert finished, syncedPriceCount={}, affectedCount={}", priceCount, count);
+        LOGGER.info("daily nasdaq drawdown alert finished, syncedPriceCount={}, syncedFundCount={}, affectedCount={}",
+                priceCount, fundCount, count);
     }
 
     @Scheduled(cron = "${app.scheduler.futures-cron}", zone = "${app.scheduler.zone}")

@@ -16,6 +16,17 @@ export interface LoginResponse {
   lastLoginAt?: string
 }
 
+export interface UserAccount {
+  id: number
+  username: string
+  nickname: string
+  email: string
+  adminFlag: boolean
+  enabled: boolean
+  lastLoginAt?: string
+  createdAt?: string
+}
+
 export interface DailyPrice {
   tradeDate: string
   openPrice: number
@@ -106,6 +117,40 @@ export interface AlertEvent {
   createdAt: string
 }
 
+export interface MailSendLog {
+  id: number
+  userId: number
+  mailType: string
+  fromEmail: string
+  toEmail: string
+  subject: string
+  content: string
+  sendStatus: string
+  errorMessage?: string
+  sentAt?: string
+  createdAt: string
+}
+
+export interface AlertRule {
+  id?: number
+  userId: number
+  thresholdRate: number
+  addAmount: number
+  cooldownDays: number
+  enabled: boolean
+}
+
+export interface FundWatchConfig {
+  id?: number
+  userId: number
+  fundCode: string
+  fundName: string
+  dailyAmount: number
+  feeRate: number
+  confirmDays: number
+  alertEnabled: boolean
+}
+
 const http = axios.create({
   baseURL: '',
   timeout: 10000
@@ -145,6 +190,21 @@ export async function logout() {
   localStorage.removeItem('nasdaq-dca-token')
 }
 
+export async function updateEmail(email: string) {
+  const { data } = await http.post<ApiResponse<LoginResponse>>('/api/auth/email', { email })
+  return data.data
+}
+
+export async function createUser(payload: Record<string, unknown>) {
+  const { data } = await http.post<ApiResponse<LoginResponse>>('/api/auth/users', payload)
+  return data.data
+}
+
+export async function getUsers() {
+  const { data } = await http.get<ApiResponse<UserAccount[]>>('/api/auth/users')
+  return data.data
+}
+
 export async function getSummary() {
   const { data } = await http.get<ApiResponse<DashboardSummary>>('/api/dashboard/summary')
   return data.data
@@ -160,8 +220,23 @@ export async function getFundNav(code: string) {
   return data.data
 }
 
+export async function getCurrentFund() {
+  const { data } = await http.get<ApiResponse<FundWatchConfig | null>>('/api/config/funds/current')
+  return data.data
+}
+
 export async function getAlertHistory() {
   const { data } = await http.get<ApiResponse<AlertEvent[]>>('/api/alerts/history')
+  return data.data
+}
+
+export async function getMailLogs() {
+  const { data } = await http.get<ApiResponse<MailSendLog[]>>('/api/config/email/logs')
+  return data.data
+}
+
+export async function getCurrentAlertRule() {
+  const { data } = await http.get<ApiResponse<AlertRule | null>>('/api/config/alert-rules/current')
   return data.data
 }
 

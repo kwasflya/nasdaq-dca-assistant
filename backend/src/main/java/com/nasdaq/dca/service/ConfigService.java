@@ -11,6 +11,9 @@ import com.nasdaq.dca.mapper.AlertRuleMapper;
 import com.nasdaq.dca.mapper.EmailConfigMapper;
 import com.nasdaq.dca.mapper.FundWatchConfigMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 public class ConfigService {
@@ -19,13 +22,16 @@ public class ConfigService {
     private final FundWatchConfigMapper fundWatchConfigMapper;
     private final AlertRuleMapper alertRuleMapper;
     private final CryptoService cryptoService;
+    private final FundNavSyncService fundNavSyncService;
 
     public ConfigService(EmailConfigMapper emailConfigMapper, FundWatchConfigMapper fundWatchConfigMapper,
-                         AlertRuleMapper alertRuleMapper, CryptoService cryptoService) {
+                         AlertRuleMapper alertRuleMapper, CryptoService cryptoService,
+                         FundNavSyncService fundNavSyncService) {
         this.emailConfigMapper = emailConfigMapper;
         this.fundWatchConfigMapper = fundWatchConfigMapper;
         this.alertRuleMapper = alertRuleMapper;
         this.cryptoService = cryptoService;
+        this.fundNavSyncService = fundNavSyncService;
     }
 
     public EmailConfig saveEmailConfig(EmailConfigRequest request) {
@@ -52,6 +58,7 @@ public class ConfigService {
         return config;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public FundWatchConfig saveFund(FundWatchRequest request) {
         FundWatchConfig config = fundWatchConfigMapper.selectOne(new LambdaQueryWrapper<FundWatchConfig>()
                 .eq(FundWatchConfig::getUserId, request.getUserId())
@@ -72,9 +79,18 @@ public class ConfigService {
         } else {
             fundWatchConfigMapper.updateById(config);
         }
+        fundNavSyncService.syncLatestFundNav(config.getFundCode());
         return config;
     }
 
+    public FundWatchConfig currentFund(Long userId) {
+        return fundWatchConfigMapper.selectOne(new LambdaQueryWrapper<FundWatchConfig>()
+                .eq(FundWatchConfig::getUserId, userId)
+                .orderByDesc(FundWatchConfig::getId)
+                .last("LIMIT 1"));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public AlertRule saveRule(AlertRuleRequest request) {
         AlertRule rule = alertRuleMapper.selectOne(new LambdaQueryWrapper<AlertRule>()
                 .eq(AlertRule::getUserId, request.getUserId())
@@ -93,6 +109,33 @@ public class ConfigService {
         } else {
             alertRuleMapper.updateById(rule);
         }
+        disableOtherRules(request.getUserId(), rule.getId());
         return rule;
+    }
+
+    public AlertRule currentRule(Long userId) {
+        AlertRule enabledRule = alertRuleMapper.selectOne(new LambdaQueryWrapper<AlertRule>()
+                .eq(AlertRule::getUserId, userId)
+                .eq(AlertRule::getEnabled, true)
+                .orderByDesc(AlertRule::getUpdatedAt)
+                .last("LIMIT 1"));
+        if (enabledRule != null) {
+            return enabledRule;
+        }
+        return alertRuleMapper.selectOne(new LambdaQueryWrapper<AlertRule>()
+                .eq(AlertRule::getUserId, userId)
+                .orderByDesc(AlertRule::getUpdatedAt)
+                .last("LIMIT 1"));
+    }
+
+    private void disableOtherRules(Long userId, Long activeRuleId) {
+        List<AlertRule> rules = alertRuleMapper.selectList(new LambdaQueryWrapper<AlertRule>()
+                .eq(AlertRule::getUserId, userId));
+        for (AlertRule item : rules) {
+            if (!item.getId().equals(activeRuleId) && Boolean.TRUE.equals(item.getEnabled())) {
+                item.setEnabled(false);
+                alertRuleMapper.updateById(item);
+            }
+        }
     }
 }
