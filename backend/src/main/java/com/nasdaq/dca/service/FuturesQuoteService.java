@@ -12,6 +12,9 @@ import java.util.List;
 @Service
 public class FuturesQuoteService {
 
+    private static final String SYMBOL = "NQ=F";
+    private static final int HISTORY_LIMIT = 100;
+
     private final YahooFuturesProvider yahooFuturesProvider;
     private final FuturesQuoteSnapshotMapper futuresQuoteSnapshotMapper;
 
@@ -31,9 +34,10 @@ public class FuturesQuoteService {
 
     public List<FuturesQuoteDto> history() {
         return futuresQuoteSnapshotMapper.selectList(new LambdaQueryWrapper<FuturesQuoteSnapshot>()
-                        .eq(FuturesQuoteSnapshot::getSymbol, "NQ=F")
+                        .eq(FuturesQuoteSnapshot::getSymbol, SYMBOL)
                         .orderByDesc(FuturesQuoteSnapshot::getCreatedAt)
-                        .last("LIMIT 100"))
+                        .orderByDesc(FuturesQuoteSnapshot::getId)
+                        .last("LIMIT " + HISTORY_LIMIT))
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -51,14 +55,28 @@ public class FuturesQuoteService {
             snapshot = yahooFuturesProvider.failedSnapshot(exception.getMessage());
         }
         futuresQuoteSnapshotMapper.insert(snapshot);
+        trimHistory(snapshot.getSymbol());
         return snapshot;
     }
 
     private FuturesQuoteSnapshot latestSnapshot() {
         return futuresQuoteSnapshotMapper.selectOne(new LambdaQueryWrapper<FuturesQuoteSnapshot>()
-                .eq(FuturesQuoteSnapshot::getSymbol, "NQ=F")
+                .eq(FuturesQuoteSnapshot::getSymbol, SYMBOL)
                 .orderByDesc(FuturesQuoteSnapshot::getCreatedAt)
+                .orderByDesc(FuturesQuoteSnapshot::getId)
                 .last("LIMIT 1"));
+    }
+
+    private void trimHistory(String symbol) {
+        String actualSymbol = symbol == null || symbol.isBlank() ? SYMBOL : symbol;
+        List<FuturesQuoteSnapshot> expired = futuresQuoteSnapshotMapper.selectList(new LambdaQueryWrapper<FuturesQuoteSnapshot>()
+                .eq(FuturesQuoteSnapshot::getSymbol, actualSymbol)
+                .orderByDesc(FuturesQuoteSnapshot::getCreatedAt)
+                .orderByDesc(FuturesQuoteSnapshot::getId)
+                .last("LIMIT 18446744073709551615 OFFSET " + HISTORY_LIMIT));
+        for (FuturesQuoteSnapshot item : expired) {
+            futuresQuoteSnapshotMapper.deleteById(item.getId());
+        }
     }
 
     private FuturesQuoteDto toDto(FuturesQuoteSnapshot snapshot) {

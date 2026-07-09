@@ -204,3 +204,4 @@ frontend/.vite/
 frontend/.cache/
 backend/logs/
 frontend/logs/
+**.zip

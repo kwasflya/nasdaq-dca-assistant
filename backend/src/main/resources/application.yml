@@ -22,7 +22,7 @@ app:
   jwt-secret: ${APP_JWT_SECRET:nasdaq-dca-jwt-local-secret-change-me}
   jwt-expire-hours: ${APP_JWT_EXPIRE_HOURS:168}
   scheduler:
-    daily-cron: ${APP_DAILY_CRON:0 30 7 * * ?}
+    daily-cron: ${APP_DAILY_CRON:0 30 8,12,18 * * ?}
     futures-cron: ${APP_FUTURES_CRON:0 * * * * ?}
     zone: Asia/Shanghai
   market:
