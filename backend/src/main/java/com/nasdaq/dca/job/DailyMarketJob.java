@@ -30,10 +30,15 @@ public class DailyMarketJob {
     @Scheduled(cron = "${app.scheduler.daily-cron}", zone = "${app.scheduler.zone}")
     public void runDailyAlert() {
         int priceCount = marketSyncService.syncDailyPrices("QQQ");
-        int fundCount = fundNavSyncService.syncConfiguredFunds();
         int count = alertService.evaluateAndSendAll();
-        LOGGER.info("daily nasdaq drawdown alert finished, syncedPriceCount={}, syncedFundCount={}, affectedCount={}",
-                priceCount, fundCount, count);
+        LOGGER.info("daily nasdaq drawdown alert finished, syncedPriceCount={}, affectedCount={}",
+                priceCount, count);
+    }
+
+    @Scheduled(cron = "${app.scheduler.fund-cron}", zone = "${app.scheduler.zone}")
+    public void runFundNavSync() {
+        int fundCount = fundNavSyncService.syncConfiguredFunds();
+        LOGGER.info("daily fund nav sync finished, syncedFundCount={}", fundCount);
     }
 
     @Scheduled(cron = "${app.scheduler.futures-cron}", zone = "${app.scheduler.zone}")

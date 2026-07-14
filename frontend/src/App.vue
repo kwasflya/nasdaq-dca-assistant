@@ -31,7 +31,7 @@
 
     <section v-if="errorMessage && !configRequired" class="error-banner">{{ errorMessage }}</section>
     <div v-if="successMessage" class="toast" role="status" aria-live="polite" :aria-label="successMessage">
-      <span class="toast-check" aria-hidden="true"></span>
+      <img class="toast-gif" :src="successGif" alt="" aria-hidden="true" />
     </div>
 
     <section v-if="activeTab === 'dashboard'" class="page">
@@ -39,7 +39,7 @@
         <span>基金配置</span>
         <h2>请先配置基金</h2>
         <p>新账户需要先保存自己的基金代码、定投金额和策略参数，首页才会计算净值和多买份额。</p>
-        <button class="primary" type="button" @click="activeTab = 'fund'">去配置基金</button>
+        <button class="primary" type="button" @click="openSetting('fund')">去配置基金</button>
       </section>
 
       <section v-if="summary" class="market-card">
@@ -166,9 +166,28 @@
       </section>
     </section>
 
-    <section v-if="activeTab === 'fund'" class="page">
-      <section class="panel">
-        <div class="panel-title">
+    <section v-if="activeTab === 'settings'" class="page">
+      <section v-if="settingsView === 'menu'" class="panel">
+        <div class="panel-title"><h2>设置</h2><span>配置中心</span></div>
+        <div class="settings-list">
+          <button type="button" @click="settingsView = 'fund'">
+            <span>基金配置</span>
+            <strong>{{ fundForm.fundCode || '未配置' }}</strong>
+          </button>
+          <button type="button" @click="settingsView = 'strategy'">
+            <span>回撤策略</span>
+            <strong>{{ strategyForm.thresholdPercent }}%</strong>
+          </button>
+          <button type="button" @click="settingsView = 'email'">
+            <span>邮箱设置</span>
+            <strong>{{ emailForm.email || '未配置' }}</strong>
+          </button>
+        </div>
+      </section>
+
+      <section v-if="settingsView === 'fund'" class="panel">
+        <div class="panel-title settings-title">
+          <button class="icon-back" type="button" aria-label="返回设置" @click="settingsView = 'menu'">‹</button>
           <h2>基金配置</h2>
           <span>{{ summary?.fundName || '本地配置' }}</span>
         </div>
@@ -184,11 +203,13 @@
           </button>
         </form>
       </section>
-    </section>
 
-    <section v-if="activeTab === 'strategy'" class="page">
-      <section class="panel">
-        <div class="panel-title"><h2>回撤策略</h2><span>自定义触发值</span></div>
+      <section v-if="settingsView === 'strategy'" class="panel">
+        <div class="panel-title settings-title">
+          <button class="icon-back" type="button" aria-label="返回设置" @click="settingsView = 'menu'">‹</button>
+          <h2>回撤策略</h2>
+          <span>自定义触发值</span>
+        </div>
         <form class="form" @submit.prevent="submitStrategy">
           <label>触发回撤百分比<input v-model.number="strategyForm.thresholdPercent" type="number" min="0.1" step="0.1" /></label>
           <label>追加金额<input v-model.number="strategyForm.addAmount" type="number" min="0" /></label>
@@ -199,11 +220,13 @@
           </button>
         </form>
       </section>
-    </section>
 
-    <section v-if="activeTab === 'email'" class="page">
-      <section class="panel">
-        <div class="panel-title"><h2>邮箱配置</h2><span>接收提醒</span></div>
+      <section v-if="settingsView === 'email'" class="panel">
+        <div class="panel-title settings-title">
+          <button class="icon-back" type="button" aria-label="返回设置" @click="settingsView = 'menu'">‹</button>
+          <h2>邮箱配置</h2>
+          <span>接收提醒</span>
+        </div>
         <form class="form" @submit.prevent="submitEmail">
           <label>接收邮箱<input v-model="emailForm.email" type="email" placeholder="your-email@example.com" /></label>
           <p class="notice">提醒邮件将由系统邮箱统一发送到该地址。</p>
@@ -217,7 +240,7 @@
           </div>
         </form>
       </section>
-      <section class="panel">
+      <section v-if="settingsView === 'email'" class="panel">
         <div class="panel-title"><h2>发送记录</h2><span>{{ mailLogs.length }} 条</span></div>
         <div class="mail-log-list">
           <article v-for="log in mailLogs" :key="log.id">
@@ -297,6 +320,7 @@
 <script setup lang="ts">
 import * as echarts from 'echarts'
 import { computed, nextTick, ref, watch } from 'vue'
+import successGif from './assets/success.gif'
 import {
   createUser,
   getCurrentFund,
@@ -327,13 +351,12 @@ import {
 const tabs = [
   { key: 'dashboard', label: '首页', icon: '⌂' },
   { key: 'futures', label: '期货', icon: '↯' },
-  { key: 'fund', label: '基金', icon: '◫' },
-  { key: 'strategy', label: '策略', icon: '◎' },
-  { key: 'email', label: '邮箱', icon: '✉' },
+  { key: 'settings', label: '设置', icon: '◎' },
   { key: 'mine', label: '我的', icon: '●' }
 ] as const
 
 const activeTab = ref<(typeof tabs)[number]['key']>('dashboard')
+const settingsView = ref<'menu' | 'fund' | 'strategy' | 'email'>('menu')
 const user = ref<LoginResponse | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const prices = ref<DailyPrice[]>([])
@@ -437,6 +460,7 @@ function resetUserScopedState() {
   activeAction.value = ''
   successMessage.value = ''
   activeTab.value = 'dashboard'
+  settingsView.value = 'menu'
   fundForm.value = defaultFundForm()
   strategyForm.value = defaultStrategyForm()
   emailForm.value = defaultEmailForm()
@@ -686,6 +710,11 @@ function cancelCreateUser() {
   createUserForm.value = defaultCreateUserForm()
 }
 
+function openSetting(view: 'fund' | 'strategy' | 'email') {
+  activeTab.value = 'settings'
+  settingsView.value = view
+}
+
 function startFuturesTimer() {
   if (futuresTimer) window.clearInterval(futuresTimer)
   futuresTimer = window.setInterval(loadFuturesOnly, 60000)
@@ -709,6 +738,7 @@ watch(activeTab, async () => {
   await nextTick()
   if (activeTab.value === 'dashboard') renderChart()
   if (activeTab.value === 'futures') renderFuturesChart()
+  if (activeTab.value !== 'settings') settingsView.value = 'menu'
 })
 
 </script>
@@ -1148,6 +1178,28 @@ small,
   line-height: 1.45;
 }
 
+.settings-title {
+  grid-template-columns: 40px auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.icon-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border: 1px solid #eeeeee;
+  border-radius: 999px;
+  background: #f8f9fa;
+  color: #111111;
+  padding: 0;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1;
+}
+
 .chart {
   width: 100%;
   height: 280px;
@@ -1220,6 +1272,40 @@ button.primary {
   height: 18px;
 }
 
+.settings-list {
+  display: grid;
+  border-top: 1px solid #eeeeee;
+}
+
+.settings-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  border: 0;
+  border-bottom: 1px solid #eeeeee;
+  border-radius: 0;
+  background: transparent;
+  padding: 16px 0;
+  text-align: left;
+}
+
+.settings-list span {
+  color: #111111;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-list strong {
+  max-width: 170px;
+  color: #999999;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
 .rule-list {
   display: grid;
   gap: 10px;
@@ -1281,8 +1367,8 @@ button.primary {
 
 .toast::before {
   position: absolute;
-  width: min(68vw, 300px);
-  aspect-ratio: 1.18;
+  width: min(72vw, 320px);
+  aspect-ratio: 1.08;
   content: "";
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 34px;
@@ -1290,26 +1376,13 @@ button.primary {
   box-shadow: 0 18px 52px rgba(0, 0, 0, 0.12);
 }
 
-.toast-check {
+.toast-gif {
   position: relative;
   z-index: 1;
-  width: 116px;
-  height: 116px;
-  border: 7px solid #8f8f8f;
-  border-radius: 50%;
-}
-
-.toast-check::after {
-  position: absolute;
-  top: 28px;
-  left: 38px;
-  width: 25px;
-  height: 43px;
-  content: "";
-  border-right: 7px solid #8f8f8f;
-  border-bottom: 7px solid #8f8f8f;
-  border-radius: 2px;
-  transform: rotate(45deg);
+  width: min(52vw, 230px);
+  height: auto;
+  border-radius: 24px;
+  object-fit: contain;
 }
 
 @keyframes toastIn {
@@ -1451,7 +1524,7 @@ button.primary {
   left: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid #eeeeee;
   background: #ffffff;
 }

@@ -23,6 +23,7 @@ app:
   jwt-expire-hours: ${APP_JWT_EXPIRE_HOURS:168}
   scheduler:
     daily-cron: ${APP_DAILY_CRON:0 30 8,12,18 * * ?}
+    fund-cron: ${APP_FUND_CRON:0 0 9 * * ?}
     futures-cron: ${APP_FUTURES_CRON:0 * * * * ?}
     zone: Asia/Shanghai
   market:
@@ -43,7 +44,7 @@ app:
     port: ${APP_MAIL_PORT:465}
     username: ${APP_MAIL_USERNAME:kwasfly@163.com}
     sender: ${APP_MAIL_SENDER:kwasfly@163.com}
-    password: ${APP_MAIL_PASSWORD:XDfLdh3WQWdQahht}
+    password: ${APP_MAIL_PASSWORD:}
     ssl-enabled: ${APP_MAIL_SSL_ENABLED:true}
     starttls-enabled: ${APP_MAIL_STARTTLS_ENABLED:false}
     ssl-trust: ${APP_MAIL_SSL_TRUST:smtp.163.com}
